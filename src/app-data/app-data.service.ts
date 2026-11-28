@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { Pool } from 'pg';
 import { appConfig } from '../config';
+import { FinanceService } from '../finance/finance.service';
 
 /**
  * Columns of "AppUser" safe to send to the panel. The bcrypt hash never leaves
@@ -66,6 +67,8 @@ interface CapitalBreakdown {
 export class AppDataService implements OnModuleInit, OnModuleDestroy {
   private pool: Pool;        // QIPI db
   private acasPool: Pool;    // unified ACAS db (was masterPool)
+
+  constructor(private readonly finance: FinanceService) {}
 
   onModuleInit() {
     this.pool = new Pool({ connectionString: appConfig.QIPI_DATABASE_URL });
@@ -574,17 +577,12 @@ export class AppDataService implements OnModuleInit, OnModuleDestroy {
     return r.rows;
   }
 
-  // Child tables of a ScheduleRun, keyed by "scheduleRunId".
-  private static readonly RUN_CHILD_TABLES = [
-    'Acta', 'ScheduleAgenda', 'ScheduleParticipant', 'LoanPayment', 'UserStock',
-    'CreditApplication', 'Deposits', 'Withdrawals', 'DepositorPayouts',
-    'AdministrativeExpenses', 'Dividends', 'OtherExpenses', 'OtherIncomes',
-    'SocialFundsIncomes', 'SocialFundsExpenses',
-  ];
-
   /**
-   * Resets one assembly: wipes its recorded data (all child tables) but keeps
-   * the ScheduleRun row, leaving it scheduled/clean.
+   * Resets one assembly. The bookkeeping lives in the unicas API (paying an
+   * installment lowers the loan balance and regenerates the schedule), so the
+   * reset runs there: it reverts the installments paid in the assembly,
+   * removes the loans granted in it and wipes its movements, leaving it in
+   * progress again.
    */
   async resetAssembly(idOrCode: string, runId: string) {
     const resolved = await this.resolveTenant(idOrCode);
@@ -592,36 +590,21 @@ export class AppDataService implements OnModuleInit, OnModuleDestroy {
       throw new HttpException('Unica no encontrada', HttpStatus.NOT_FOUND);
     }
     const runRes = await this.acasPool.query(
-      `SELECT id FROM "ScheduleRun" WHERE id = $1 AND "tenantId" = $2 LIMIT 1`,
+      `SELECT id FROM "ScheduleRun" WHERE id = $1 AND "tenantId" = $2 AND "deletedAt" IS NULL LIMIT 1`,
       [runId, resolved.tenantId],
     );
     if (runRes.rows.length === 0) {
       throw new HttpException('Asamblea no encontrada', HttpStatus.NOT_FOUND);
     }
-
-    const client = await this.acasPool.connect();
-    try {
-      await client.query('BEGIN');
-      for (const table of AppDataService.RUN_CHILD_TABLES) {
-        await client.query(
-          `DELETE FROM "${table}" WHERE "scheduleRunId" = $1`,
-          [runId],
-        );
-      }
-      await client.query(
-        `UPDATE "ScheduleRun"
-            SET status = 'scheduled', "openAt" = NULL, "closeAt" = NULL, "endAt" = NULL
-          WHERE id = $1`,
-        [runId],
-      );
-      await client.query('COMMIT');
-    } catch (e) {
-      await client.query('ROLLBACK');
-      throw e;
-    } finally {
-      client.release();
-    }
-    return { success: true };
+    const res = await this.finance.request(
+      resolved.tenantId,
+      'POST',
+      `schedules/assembly/run/${runId}/reset`,
+      {},
+      {},
+      'superadmin',
+    );
+    return res.data;
   }
 
   /**

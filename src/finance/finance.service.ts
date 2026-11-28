@@ -109,6 +109,21 @@ export class FinanceService implements OnModuleDestroy {
       throw new BadRequestException(`Operación no permitida: ${verb} /${clean}`);
     }
 
+    return this.request(tenantId, verb, clean, query, body, actor);
+  }
+
+  /**
+   * Calls the unicas API as the association's administrator, without the
+   * whitelist. Only for operations this server itself decides to run.
+   */
+  async request(
+    tenantId: string,
+    verb: Method,
+    clean: string,
+    query: Record<string, unknown>,
+    body: unknown,
+    actor: string,
+  ): Promise<{ status: number; data: unknown }> {
     const session = await this.session(tenantId);
     if (verb !== 'GET') {
       this.logger.log(`[${actor}] ${verb} /${clean} en ${session.tenantCode}`);

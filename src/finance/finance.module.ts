@@ -7,5 +7,6 @@ import { FinanceService } from './finance.service';
   imports: [TenantsModule],
   controllers: [FinanceController],
   providers: [FinanceService],
+  exports: [FinanceService],
 })
 export class FinanceModule {}
