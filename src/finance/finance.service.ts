@@ -14,38 +14,22 @@ import { appConfig } from '../config';
 import { TenantsService } from '../tenants/tenants.service';
 
 /**
- * Operations of the "Ingresos y egresos" module that the superadmin may run on
- * an association. Everything else of the unicas API stays out of reach.
+ * Read-only calls the superadmin may forward to an association's API.
+ * Everything else of the unicas API stays out of reach.
  *
  * Each entry is `[methods, path regex]`, matched against the path *after*
  * `/finance/:tenantId/`.
  */
 const ALLOWED: Array<[Method[], RegExp]> = [
-  // Lookups the forms need
+  // Solo lectura: el superadmin no opera los libros de una asociación;
+  // eso se hace desde la app de la propia asociación.
   [['GET'], /^users$/],
   [['GET'], /^banks$/],
   [['GET'], /^banks\/social-funds-types$/],
-  [['GET'], /^schedules\/installments\/current-month$/],
-
-  // Ingresos
-  [['GET', 'POST'], /^deposits$/],
-  [['PUT', 'DELETE'], /^deposits\/[\w-]+$/],
-  [['GET'], /^stocks$/],
-  [['POST'], /^stocks\/buy$/],
-  [['PUT', 'DELETE'], /^stocks\/[\w-]+$/],
-  [['GET', 'POST'], /^incomes\/loan-payments$/],
-  [['PATCH', 'DELETE'], /^incomes\/loan-payments\/[\w-]+$/],
-  [['GET'], /^(incomes\/(social-funds|others)|expenses\/(administrative|dividends|social-funds|others)|withdrawals|payouts)\/transactions$/],
-  [['POST'], /^(incomes\/(social-funds|others)|expenses\/(administrative|dividends|social-funds|others)|withdrawals|payouts)\/create-transaction$/],
-  [['DELETE'], /^(incomes\/(social-funds|others)|expenses\/(administrative|dividends|social-funds|others)|withdrawals|payouts)\/[\w-]+$/],
-
-  // Préstamos
-  [['GET', 'POST'], /^loans$/],
+  [['GET'], /^(deposits|stocks|loans|incomes\/loan-payments)$/],
   [['GET'], /^loans\/(types|paid-installments)$/],
   [['GET'], /^loans\/(installments|by-user)\/[\w-]+$/],
-  [['PUT', 'DELETE'], /^loans\/installments\/[\w-]+$/],
-  [['PUT', 'DELETE'], /^loans\/[\w-]+$/],
-  [['POST'], /^loans\/(mark-as-paid-all|pay-partial)\/[\w-]+$/],
+  [['GET'], /^(incomes\/(social-funds|others)|expenses\/(administrative|dividends|social-funds|others)|withdrawals|payouts)\/transactions$/],
 ];
 
 /** Fields of the unicas API's rows that must never reach the panel. */
